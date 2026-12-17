@@ -18,8 +18,8 @@
                     <form class="mercari-search" action="{{url('/item')}}">
                         <div class="search">
                             <h4 class="card-title">商品一覧</h4>
-                            <input type="text" name="shouhin_id" value="" placeholder="商品ID">
-                            <input type="text" name="shouhin_name" value="" placeholder="商品名">
+                            <input type="text" name="item_id" value="" placeholder="商品ID">
+                            <input type="text" name="item_name" value="" placeholder="商品名">
                             <input type="text" name="item_price" value="" placeholder="商品価格">
                             <input type="text" name="item_stock" value="" placeholder="在庫数">
                             <div class="search_btn">
@@ -28,9 +28,7 @@
                         </div>
                     </form>
                     {{-- 検索処理 end--}}
-                    <br>
-                    <br>
-                    <div id="contents">
+                    <div id="contents" class="mt-4">
                         {{-- tb01クラス追加 レスポンシブ対応のため--}}
                         <table class="table table-bordered tbl-r05">
                             <thead>

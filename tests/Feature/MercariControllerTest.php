@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\History;
-use App\Item;
-use App\Mercari;
-use App\Sold;
-use App\User;
+use App\Models\History;
+use App\Models\Item;
+use App\Models\MercariOrder;
+use App\Models\Sold;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -88,7 +88,7 @@ class MercariControllerTest extends TestCase
             'del_flg'    => 0,
         ]);
 
-        $response = $this->actingAs($this->user)->get('/item?shouhin_name=' . urlencode('リンゴ'));
+        $response = $this->actingAs($this->user)->get('/item?item_name=' . urlencode('リンゴ'));
         $response->assertStatus(200);
         $response->assertSee('リンゴジュース【100010】');
         $response->assertDontSee('オレンジジュース【100011】');
@@ -138,7 +138,7 @@ class MercariControllerTest extends TestCase
         // 更新処理の送信（悪意あるユーザー名 'Hacker' を渡しても無視されることを確認）
         $response = $this->actingAs($this->user)->post('/editComplet', [
             'item_id'      => $item->item_id,
-            'shouhin_name' => '変更後商品',
+            'item_name' => '変更後商品',
             'item_price'   => 1200,
             'item_stock'   => 8,
             'item_detail'  => '更新後の詳細',
@@ -298,12 +298,12 @@ class MercariControllerTest extends TestCase
      */
     public function testMercariOrderList()
     {
-        Mercari::create([
-            'mid'         => 'M00001',
+        MercariOrder::create([
+            'mercari_id'  => 'M00001',
             'item_name'   => 'メルカリ取引商品A',
             'item_price'  => 2500,
             'buyer_name'  => '購入者山田',
-            'shorikubun'  => 1, // 未到着
+            'status'      => 1, // 未到着
         ]);
 
         $response = $this->actingAs($this->user)->get('/mercariOrder');
@@ -363,7 +363,7 @@ class MercariControllerTest extends TestCase
         // 削除済み商品の編集更新 -> 404
         $this->actingAs($this->user)->post('/editComplet', [
             'item_id'      => $deleted->item_id,
-            'shouhin_name' => '不正更新試行',
+            'item_name' => '不正更新試行',
             'item_price'   => 1500,
             'item_stock'   => 5,
         ])->assertStatus(404);
@@ -414,7 +414,7 @@ class MercariControllerTest extends TestCase
         ]);
 
         // "100%" で検索（% がエスケープされていれば 100% のみマッチし、1000円均一商品にはマッチしない）
-        $response = $this->actingAs($this->user)->get('/item?shouhin_name=' . urlencode('100%'));
+        $response = $this->actingAs($this->user)->get('/item?item_name=' . urlencode('100%'));
         $response->assertStatus(200);
         $response->assertSee('100%天然果汁ジュース【900001】');
         $response->assertDontSee('1000円均一商品【900002】');

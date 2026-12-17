@@ -23,15 +23,14 @@
           <div class="row flex-grow">
             <div class="col-lg-4 mx-auto">
               <div class="auth-form-light text-left p-5">
-                <div class="brand-logo text-center">
+                <div class="brand-logo text-center mb-4">
                   <img src="{{ asset('assets/images/logo2.png') }}" alt="logo">
                 </div>
 
-                <br>
                 <form class="new_user" id="new_user" action="{{ route('login') }}" method="POST" accept-charset="UTF-8">
                   @csrf
                   <div class="form-group">
-                    <label for="user_email">メールアドレス</label><br>
+                    <label for="user_email">メールアドレス</label>
                     <input id="email" type="email" class="form-control" name="email" value="{{ old('email') }}">
                     @if ($errors->has('email'))
                       <span class="help-block text-danger">
@@ -55,10 +54,11 @@
                   </div>
 
                   @if (config('auth.allow_guest_login', true))
-                    <br><br>
-                    <a href="{{ route('login.guest') }}" class="text-red">
-                      <p style="text-align:center">ゲストログイン</p>
-                    </a>
+                    <div class="mt-4 text-center">
+                      <a href="{{ route('login.guest') }}" class="text-red">
+                        <p>ゲストログイン</p>
+                      </a>
+                    </div>
                   @endif
                 </form>
               </div>

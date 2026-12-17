@@ -20,9 +20,7 @@
             </div>
         @endif
 
-        <br><br>
-
-        <div id="contents">
+        <div id="contents" class="mt-4">
             <form class="forms-sample" action="{{ url('/editComplet') }}" method="POST">
                 @csrf
                 <table class="table table-bordered">

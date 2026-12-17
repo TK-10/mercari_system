@@ -1,18 +1,18 @@
 <?php
 
-namespace App;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class History extends Model
+class MercariOrder extends Model
 {
+    protected $table = 'mercari_orders';
+
     protected $fillable = [
-        'item_id',
+        'mercari_id',
         'item_name',
         'item_price',
-        'site_name',
+        'buyer_name',
         'status',
-        'stock',
-        'user_name',
     ];
 }

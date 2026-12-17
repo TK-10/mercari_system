@@ -17,17 +17,15 @@
                     {{-- 検索処理 start--}}
                     <form class="mercari-search" action="{{url('/mercari')}}">
                         <h4 class="card-title">注文一覧</h4>
-                        <input type="text" name="shouhin_id" value="" placeholder="商品ID">
-                        <input type="text" name="shouhin_name" value="" placeholder="商品名">
+                        <input type="text" name="item_id" value="" placeholder="商品ID">
+                        <input type="text" name="item_name" value="" placeholder="商品名">
                         <input type="text" name="buyer_name" value="" placeholder="購入者名">
                         <div style="position:relative;left: 750px;top :20px;">
                             <button type="submit" class="btn btn-gradient-dark" value="">検索</button>
                         </div>
                     </form>
                     {{-- 検索処理 end--}}
-                    <br>
-                    <br>
-                    <div id="contents">
+                    <div id="contents" class="mt-4">
                         <table class="table table-bordered">
                             <thead>
                                 <tr>

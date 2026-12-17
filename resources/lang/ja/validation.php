@@ -146,7 +146,7 @@ return [
     */
 
     'attributes' => [
-        'shouhin_name' => '商品名',
+        'item_name' => '商品名',
         'item_name' => '商品名',
         'item_price' => '商品価格',
         'stock' => '在庫数',

@@ -24,8 +24,7 @@
 
                         {{-- 登録完了メッセージ --}}
                         @if(isset($insert_ck))
-                          <p style="color:red"><b>商品を登録しました</b></p>
-                          <br>
+                          <p class="text-danger font-weight-bold mb-3">商品を登録しました</p>
                         @endif
 
                         <form class="forms-sample" action="{{ url('/addComplet') }}" method="POST">

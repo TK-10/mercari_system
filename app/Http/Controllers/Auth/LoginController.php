@@ -32,7 +32,7 @@ class LoginController extends Controller
         }
 
         $guestUserId = config('auth.guest_user_id', self::GUEST_USER_ID);
-        $guestUser = \App\User::find($guestUserId);
+        $guestUser = \App\Models\User::find($guestUserId);
         if (!$guestUser) {
             return redirect()->route('login')->withErrors(['email' => 'ゲストユーザーが存在しません。']);
         }

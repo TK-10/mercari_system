@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\History;
-use App\Item;
-use App\Mercari;
-use App\Sold;
+use App\Models\History;
+use App\Models\Item;
+use App\Models\MercariOrder;
+use App\Models\Sold;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -49,9 +49,9 @@ class MercariController extends Controller
     public function itemList(Request $request)
     {
         //キーワード受け取り
-        $shouhin_id = $request->input('shouhin_id');
-        $shouhin_id = mb_convert_kana($shouhin_id, 'n'); //全角数字で入力された場合、半角に変換
-        $shouhin_name = $request->input('shouhin_name');
+        $item_id = $request->input('item_id');
+        $item_id = mb_convert_kana($item_id, 'n'); //全角数字で入力された場合、半角に変換
+        $item_name = $request->input('item_name');
         $item_price = $request->input('item_price');
         $item_price = mb_convert_kana($item_price, 'n');
         $item_stock = $request->input('item_stock');
@@ -61,14 +61,14 @@ class MercariController extends Controller
         $query = Item::query()->where('del_flg', 0);
 
         //商品ID（id または item_id で検索）
-        if (!empty($shouhin_id)) {
-            $query->where(function ($q) use ($shouhin_id) {
-                $q->where('id', $shouhin_id)->orWhere('item_id', $shouhin_id);
+        if (!empty($item_id)) {
+            $query->where(function ($q) use ($item_id) {
+                $q->where('id', $item_id)->orWhere('item_id', $item_id);
             });
         }
         //商品名（ワイルドカードエスケープ適用）
-        if (!empty($shouhin_name)) {
-            $this->applyLikeQuery($query, 'item_name', $shouhin_name);
+        if (!empty($item_name)) {
+            $this->applyLikeQuery($query, 'item_name', $item_name);
         }
         //商品価格（完全一致）
         if (!empty($item_price)) {
@@ -128,18 +128,18 @@ class MercariController extends Controller
     {
         //バリデーション（入力値チェック）
         $validator = Validator::make($request->all(), [
-            'item_id'      => ['required'],
-            'shouhin_name' => ['required', 'string', 'max:255'],
-            'item_price'   => ['required', 'integer', 'min:1', 'max:1000000'], // 1〜100万円
-            'item_stock'   => ['required', 'integer', 'min:0', 'max:10000'],   // 0〜10000個
-            'item_detail'  => ['nullable', 'string', 'max:2000'],
+            'item_id'    => ['required'],
+            'item_name'  => ['required', 'string', 'max:255'],
+            'item_price' => ['required', 'integer', 'min:1', 'max:1000000'], // 1〜100万円
+            'item_stock' => ['required', 'integer', 'min:0', 'max:10000'],   // 0〜10000個
+            'item_detail' => ['nullable', 'string', 'max:2000'],
         ]);
         //バリデーションの結果がエラーの場合
         if ($validator->fails()) {
             return redirect()->back()->withErrors($validator->errors())->withInput();
         }
 
-        $item_name = $request->input('shouhin_name');
+        $item_name = $request->input('item_name');
         $item_id = $request->input('item_id');
 
         $item = Item::where(function ($q) use ($item_id) {
@@ -342,39 +342,39 @@ class MercariController extends Controller
     public function mList(Request $request)
     {
         //全ての検索結果
-        $mercaris = Mercari::all();
+        $mercaris = MercariOrder::all();
 
         //未発送の検索結果
-        $mercaris_mihassou = Mercari::where('shorikubun', '1')
+        $mercaris_mihassou = MercariOrder::where('status', '1')
             ->orderBy('created_at', 'asc')
             ->paginate(15, ['*'], 'mihassou_page');
 
         //発送済みの検索結果
-        $mercaris_hassouzumi = Mercari::where('shorikubun', '2')
+        $mercaris_hassouzumi = MercariOrder::where('status', '2')
             ->orderBy('created_at', 'asc')
             ->paginate(15, ['*'], 'hassouzumi_page');
 
         //返品の検索結果
-        $mercaris_henpin = Mercari::where('shorikubun', '3')
+        $mercaris_henpin = MercariOrder::where('status', '3')
             ->orderBy('created_at', 'asc')
             ->paginate(15, ['*'], 'henpin_page');
 
         //キーワード受け取り
-        $shouhin_id = $request->input('shouhin_id');
-        $shouhin_id = mb_convert_kana($shouhin_id, 'n');
-        $shouhin_name = $request->input('shouhin_name');
+        $item_id = $request->input('item_id');
+        $item_id = mb_convert_kana($item_id, 'n');
+        $item_name = $request->input('item_name');
         $buyer_name = $request->input('buyer_name');
         $buy_date = $request->input('buy_date');
 
-        $query = Mercari::query();
+        $query = MercariOrder::query();
 
         //商品ID
-        if (!empty($shouhin_id)) {
-            $query->where('mid', $shouhin_id);
+        if (!empty($item_id)) {
+            $query->where('mercari_id', $item_id);
         }
         //商品名（ワイルドカードエスケープ適用）
-        if (!empty($shouhin_name)) {
-            $this->applyLikeQuery($query, 'item_name', $shouhin_name);
+        if (!empty($item_name)) {
+            $this->applyLikeQuery($query, 'item_name', $item_name);
         }
         //購入者名（ワイルドカードエスケープ適用）
         if (!empty($buyer_name)) {

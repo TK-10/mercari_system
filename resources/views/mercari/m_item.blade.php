@@ -21,8 +21,8 @@
                             {{-- 検索処理 start--}}
                             <form class="mercari-search" action="{{url('/mercariOrder')}}">
                                 <h4 class="card-title">注文一覧</h4>
-                                <input type="text" name="shouhin_id" value="" placeholder="商品ID">
-                                <input type="text" name="shouhin_name" value="" placeholder="商品名">
+                                <input type="text" name="item_id" value="" placeholder="商品ID">
+                                <input type="text" name="item_name" value="" placeholder="商品名">
                                 <input type="text" name="buyer_name" value="" placeholder="購入者名">
                                 <label class="date-label">
                                     <input type="date" name="buy_date" id="buy_date" class="date">
@@ -35,15 +35,13 @@
                         </div>
                         {{-- 検索処理 end--}}
 
-                        <div class="tab_box">
+                        <div class="tab_box mb-3">
                             <button type="button" class="btn btn-outline-danger btn-fw" v-on:click="change('A')"
                                 v-bind:class="{'active': isActive === 'A'}">未到着</button>
                             <button type="button" class="btn btn-outline-info btn-fw" v-on:click="change('B')"
                                 v-bind:class="{'active': isActive === 'B'}">到着済み</button>
                             <button type="button" class="btn btn-outline-dark btn-fw" v-on:click="change('C')"
                                 v-bind:class="{'active': isActive === 'C'}">返品</button>
-                            <br>
-                            <br>
                         </div>
                         {{-- tb01クラス追加 レスポンシブ対応のため--}}
                         <table class="table table-bordered tbl-r05">
@@ -62,13 +60,13 @@
                                 @foreach ($searchs as $search)
                                 {{-- 未発送・発送済み・返品タグが選択されている時以外 --}}
                                 <tr bgcolor="#FFFFFF" v-if="isActive !== 'A' && isActive !== 'B' && isActive !== 'C'">
-                                    <td align="center" data-label="mid">{{ $search->mid }}</td>
+                                    <td align="center" data-label="mercari_id">{{ $search->mercari_id }}</td>
                                     <td align="center" data-label="商品名">{{ $search->item_name }}</td>
                                     <td align="center" data-label="価格">{{ $search->item_price }}円</td>
                                     <td align="center" data-label="購入日">{{ $search->created_at }}</td>
                                     <td align="center" data-label="購入者名">{{ $search->buyer_name }}</td>
                                     <td align="center" data-label="処理区分">
-                                        {{ ($search->shorikubun == 1 ? "未到着" : ($search->shorikubun == 2 ? "到着済み" : "返品"))}}
+                                        {{ ($search->status == 1 ? "未到着" : ($search->status == 2 ? "到着済み" : "返品"))}}
                                     </td>
                                 </tr>
                                 @endforeach
@@ -76,13 +74,13 @@
                                 {{-- 未発送一覧 --}}
                                 @foreach ($mercaris_mihassou as $mercari_m)
                                 <tr bgcolor="#FFFFFF" v-if="isActive === 'A'">
-                                    <td align="center">{{ $mercari_m->mid }}</td>
+                                    <td align="center">{{ $mercari_m->mercari_id }}</td>
                                     <td align="center">{{ $mercari_m->item_name }}</td>
                                     <td align="center">{{ $mercari_m->item_price }}円</td>
                                     <td align="center">{{ $mercari_m->created_at }}</td>
                                     <td align="center">{{ $mercari_m->buyer_name }}</td>
                                     <td align="center">
-                                        {{ ($mercari_m->shorikubun == 1 ? "未到着" : ($mercari_m->shorikubun == 2 ? "到着済み" : "返品"))}}
+                                        {{ ($mercari_m->status == 1 ? "未到着" : ($mercari_m->status == 2 ? "到着済み" : "返品"))}}
                                     </td>
                                 </tr>
                                 @endforeach
@@ -90,13 +88,13 @@
                                 {{-- 発送済一覧 --}}
                                 @foreach ($mercaris_hassouzumi as $mercari_z)
                                 <tr bgcolor="#FFFFFF" v-if="isActive === 'B'">
-                                    <td align="center">{{ $mercari_z->mid }}</td>
+                                    <td align="center">{{ $mercari_z->mercari_id }}</td>
                                     <td align="center">{{ $mercari_z->item_name }}</td>
                                     <td align="center">{{ $mercari_z->item_price }}円</td>
                                     <td align="center">{{ $mercari_z->created_at }}</td>
                                     <td align="center">{{ $mercari_z->buyer_name }}</td>
                                     <td align="center">
-                                        {{ ($mercari_z->shorikubun == 1 ? "未到着" : ($mercari_z->shorikubun == 2 ? "到着済み" : "返品"))}}
+                                        {{ ($mercari_z->status == 1 ? "未到着" : ($mercari_z->status == 2 ? "到着済み" : "返品"))}}
                                     </td>
                                 </tr>
                                 @endforeach
@@ -104,13 +102,13 @@
                                 {{-- 返品一覧 --}}
                                 @foreach ($mercaris_henpin as $mercari_h)
                                 <tr bgcolor="#FFFFFF" v-if="isActive === 'C'">
-                                    <td align="center">{{ $mercari_h->mid }}</td>
+                                    <td align="center">{{ $mercari_h->mercari_id }}</td>
                                     <td align="center">{{ $mercari_h->item_name }}</td>
                                     <td align="center">{{ $mercari_h->item_price }}円</td>
                                     <td align="center">{{ $mercari_h->created_at }}</td>
                                     <td align="center">{{ $mercari_h->buyer_name }}</td>
                                     <td align="center">
-                                        {{ ($mercari_h->shorikubun == 1 ? "未到着" : ($mercari_h->shorikubun == 2 ? "到着済み" : "返品"))}}
+                                        {{ ($mercari_h->status == 1 ? "未到着" : ($mercari_h->status == 2 ? "到着済み" : "返品"))}}
                                     </td>
                                 </tr>
                                 @endforeach

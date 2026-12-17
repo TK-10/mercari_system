@@ -23,9 +23,7 @@
       @endif
       {{-- バリデーション エラー文  --}}
 
-      <br><br>
-
-      <div id="contents">
+      <div id="contents" class="mt-4">
         <form class="forms-sample" action="{{ url('/editComplet') }}" method="POST">
           {{ csrf_field() }}
           <table class="table table-bordered">
@@ -42,7 +40,7 @@
               @if(isset($itemData))
                 <tr bgcolor="#FFFFFF">
                   <td align="center">{{ $itemData->id }}</td>
-                  <td align="center"><input type="text" style="text-align: center;" name="shouhin_name" value="{{ $item_name_tr }}"></td>
+                  <td align="center"><input type="text" style="text-align: center;" name="item_name" value="{{ $item_name_tr }}"></td>
                   <td align="center"><input type="text" style="text-align: center;" name="item_price" value="{{ $itemData->item_price }}"></td>
                   <td align="center"><input type="text" style="text-align: center;" name="item_stock" value="{{ $itemData->stock }}"></td>
                   <td align="center">
