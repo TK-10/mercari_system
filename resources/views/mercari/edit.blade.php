@@ -24,7 +24,7 @@
       {{-- バリデーション エラー文  --}}
 
       <div id="contents" class="mt-4">
-        <form class="forms-sample" action="{{ url('/editComplet') }}" method="POST">
+        <form class="forms-sample" action="{{ url('/edit/' . ($itemData->item_id ?? $itemData->id)) }}" method="POST">
           {{ csrf_field() }}
           <table class="table table-bordered">
             <thead>
@@ -46,7 +46,6 @@
                   <td align="center">
                     <textarea name="item_detail" style="padding: 5px;">{{ $itemData->detail }}</textarea>
                   </td>
-                  <input type="hidden" name="item_id" value="{{ $itemData->item_id ?? $itemData->id }}">
                 </tr>
               @endif
             </tbody>

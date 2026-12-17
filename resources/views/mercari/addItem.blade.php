@@ -13,13 +13,13 @@
 
                         {{-- バリデーションエラー --}}
                         @if ($errors->any())
-                          <div class="alert alert-danger">
-                              <ul>
-                                  @foreach ($errors->all() as $error)
-                                  <li>{{ $error }}</li>
-                                  @endforeach
-                              </ul>
-                          </div>
+                            <div class="alert alert-danger">
+                                <ul>
+                                    @foreach ($errors->all() as $error)
+                                        <li>{{ $error }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
                         @endif
 
                         {{-- 登録完了メッセージ --}}
@@ -73,9 +73,9 @@
                                         <div class="modal-body">
                                             <p class="text-muted">類似商品</p>
                                             @if (session('item'))
-                                            @foreach (session('item') as $itm)
-                                            <p class="px-2" id="modalBody">{{ $itm }}</p>
-                                            @endforeach
+                                                @foreach (session('item') as $itm)
+                                                    <p class="px-2" id="modalBody">{{ $itm }}</p>
+                                                @endforeach
                                             @endif
                                         </div>
                                         <div class="modal-footer">
@@ -97,17 +97,7 @@
 
 {{-- 類似商品モーダル表示 --}}
 <script>
-    window.onload = function () {
-        var rdt = @json(session('redirect'));
-        if (rdt !== null) {
-            $('#exampleModal').modal('show');
-        }
-    }
+    window.addItemRedirect = @json(session('redirect'));
 </script>
-
-<style>
-    #modalBody {
-        white-space: pre-wrap;
-    }
-</style>
+<script src="{{ mix('js/app.js') }}" defer></script>
 @endsection

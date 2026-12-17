@@ -136,8 +136,7 @@ class MercariControllerTest extends TestCase
         $this->actingAs($this->user)->get('/edit/' . $item->item_id)->assertStatus(200);
 
         // 更新処理の送信（悪意あるユーザー名 'Hacker' を渡しても無視されることを確認）
-        $response = $this->actingAs($this->user)->post('/editComplet', [
-            'item_id'      => $item->item_id,
+        $response = $this->actingAs($this->user)->post('/edit/' . $item->item_id, [
             'item_name' => '変更後商品',
             'item_price'   => 1200,
             'item_stock'   => 8,
@@ -211,8 +210,7 @@ class MercariControllerTest extends TestCase
         $this->actingAs($this->user)->get('/stockAdd/' . $item->item_id)->assertStatus(200);
 
         // 在庫5個追加
-        $response = $this->actingAs($this->user)->post('/addStockComplet', [
-            'item_id'    => $item->item_id,
+        $response = $this->actingAs($this->user)->post('/stockAdd/' . $item->item_id, [
             'item_stock' => 5,
         ]);
         $response->assertStatus(200);
@@ -361,16 +359,14 @@ class MercariControllerTest extends TestCase
         ]);
 
         // 削除済み商品の編集更新 -> 404
-        $this->actingAs($this->user)->post('/editComplet', [
-            'item_id'      => $deleted->item_id,
+        $this->actingAs($this->user)->post('/edit/' . $deleted->item_id, [
             'item_name' => '不正更新試行',
             'item_price'   => 1500,
             'item_stock'   => 5,
         ])->assertStatus(404);
 
         // 削除済み商品への在庫追加 -> 404
-        $this->actingAs($this->user)->post('/addStockComplet', [
-            'item_id'    => $deleted->item_id,
+        $this->actingAs($this->user)->post('/stockAdd/' . $deleted->item_id, [
             'item_stock' => 10,
         ])->assertStatus(404);
 
@@ -418,5 +414,42 @@ class MercariControllerTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('100%天然果汁ジュース【900001】');
         $response->assertDontSee('1000円均一商品【900002】');
+    }
+
+    /**
+     * 全角数字の検索キーワードが半角に自動変換されて検索されることを確認
+     */
+    public function testSearchConvertsFullWidthNumbersToHalfWidth()
+    {
+        Item::create([
+            'item_id'    => 123456,
+            'item_name'  => '全角テスト商品【123456】',
+            'item_price' => 1500,
+            'stock'      => 5,
+            'del_flg'    => 0,
+        ]);
+
+            // 全角の "１２３４５６" で検索
+        $response = $this->actingAs($this->user)->get('/item?item_id=' . urlencode('１２３４５６'));
+        $response->assertStatus(200);
+        $response->assertSee('全角テスト商品【123456】');
+    }
+
+    /**
+     * 在庫0の条件で正しく検索できることを確認
+     */
+    public function testSearchFiltersZeroStockCorrectly()
+    {
+        Item::create([
+            'item_id'    => 654321,
+            'item_name'  => '在庫ゼロ商品【654321】',
+            'item_price' => 800,
+            'stock'      => 0,
+            'del_flg'    => 0,
+        ]);
+
+        $response = $this->actingAs($this->user)->get('/item?item_stock=0');
+        $response->assertStatus(200);
+        $response->assertSee('在庫ゼロ商品【654321】');
     }
 }

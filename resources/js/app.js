@@ -5,7 +5,8 @@
  * building robust, powerful web applications using Vue and Laravel.
  */
 
-require('./bootstrap');
+require('./mercari/add_item');
+require('./mercari/add_stock');
 
 window.Vue = require('vue');
 

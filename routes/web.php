@@ -27,7 +27,7 @@ Route::get('/detail/{item_id}', 'MercariController@detail');
 Route::get('/edit/{item_id}', 'MercariController@editList');
 
 //編集処理
-Route::post('/editComplet', 'MercariController@editComplet');
+Route::post('/edit/{item_id}', 'MercariController@editComplet')->name('item.update');
 
 //削除処理
 Route::post('/delete/{item_id}', 'MercariController@delete')->name('item.delete');
@@ -36,7 +36,7 @@ Route::post('/delete/{item_id}', 'MercariController@delete')->name('item.delete'
 Route::get('/stockAdd/{item_id}', 'MercariController@stockAdd');
 
 //商品在庫数追加処理
-Route::post('/addStockComplet', 'MercariController@addStockComplet');
+Route::post('/stockAdd/{item_id}', 'MercariController@addStockComplet')->name('item.stock.add');
 
 //注文情報画面
 Route::get('/order', 'MercariController@orderList');

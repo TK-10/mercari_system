@@ -21,7 +21,7 @@
         @endif
 
         <div id="contents" class="mt-4">
-            <form class="forms-sample" action="{{ url('/addStockComplet') }}" method="POST">
+            <form class="forms-sample" action="{{ url('/stockAdd/' . ($itemData->item_id ?? $itemData->id)) }}" method="POST">
                 @csrf
                 <table class="table table-bordered">
                     <thead>
@@ -53,9 +53,6 @@
                                 <td>
                                     <b><span v-text="sum"></span></b>
                                 </td>
-
-                                {{-- hidden inputs --}}
-                                <input type="hidden" name="item_id" value="{{ $itemData->item_id ?? $itemData->id }}">
                             </tr>
                         @endif
                     </tbody>
@@ -69,31 +66,9 @@
     </div>
 </div>
 
-{{-- Vue.js --}}
+{{-- Vue.js初期データ設定 --}}
 <script>
-new Vue({
-    el: "#contents",
-    data: {
-        data: @json($itemData->stock ?? 0),
-        addStock: ''
-    },
-    computed: {
-        sum() {
-            return this.data + Number(this.addStock || 0);
-        }
-    }
-});
+    window.initialStockData = @json($itemData->stock ?? 0);
 </script>
-
-{{-- input[type=number]のスピンボタン削除 --}}
-<style>
-input[type="number"]::-webkit-outer-spin-button, 
-input[type="number"]::-webkit-inner-spin-button { 
-    -webkit-appearance: none; 
-    margin: 0; 
-} 
-input[type="number"] { 
-    -moz-appearance:textfield; 
-} 
-</style>
+<script src="{{ mix('js/app.js') }}" defer></script>
 @endsection
