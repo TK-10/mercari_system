@@ -9,9 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <title>
         @hasSection('title')
-            TAKE商品管理システム | @yield('title')
+            在庫管理システム | @yield('title')
         @else
-            TAKE商品管理システム
+            在庫管理システム
         @endif
     </title>
 
