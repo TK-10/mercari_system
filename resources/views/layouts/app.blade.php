@@ -33,10 +33,8 @@
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
     <link rel="shortcut icon" href="{{ asset('assets/images/favicon.ico') }}" />
 
-    {{-- Vue --}}
-    <script src="https://cdn.jsdelivr.net/npm/vue/dist/vue.js"></script>
-    <script src="https://unpkg.com/vue-cookies@1.7.4/vue-cookies.js"></script>
-    <script src="https://unpkg.com/vue-ls"></script>
+    {{-- Vue 3 CDN --}}
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
 <body>
     <div class="container-scroller">

@@ -3,8 +3,8 @@
 @section('title', '在庫数量追加')
 
 @section('content')
-<div class="main-panel" id="contents">
-    <div class="content-wrapper bg-light">
+<div class="main-panel">
+    <div class="content-wrapper bg-light" id="contents">
         
         {{-- パンくず＆ヘッダー --}}
         <div class="mb-4">

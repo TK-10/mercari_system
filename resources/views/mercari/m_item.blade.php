@@ -174,10 +174,12 @@
 </div>
 
 <script>
-    new Vue({
-        el: '#contents',
-        data: {
-            isActive: ''
+    const { createApp } = Vue;
+    createApp({
+        data() {
+            return {
+                isActive: ''
+            }
         },
         mounted() {
             if (sessionStorage.isActive) {
@@ -185,11 +187,11 @@
             }
         },
         methods: {
-            change: function (num) {
-                this.isActive = num
+            change(num) {
+                this.isActive = num;
                 sessionStorage.setItem('isActive', num);
             }
         }
-    })
+    }).mount('#contents');
 </script>
 @endsection
