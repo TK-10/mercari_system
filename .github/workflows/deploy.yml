@@ -1,10 +1,8 @@
+
 name: Deploy to XREA
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - upgrade/laravel-13
 
 jobs:
   deploy:
@@ -17,7 +15,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.4"
+          php-version: "8.5"
           extensions: mbstring, bcmath, pdo, pdo_mysql, xml, curl, zip
           tools: composer
 
@@ -51,13 +49,16 @@ jobs:
             --exclude='tests/' \
             --exclude='deploy/'
 
-          rsync -a public/ deploy/public/
+          rsync -a --exclude='storage/' public/ deploy/public/
 
-          sed -i "s#__DIR__.'/../vendor/autoload.php'#__DIR__.'/../../laravel/vendor/autoload.php'#" deploy/public/index.php
+          sed -i "s#__DIR__.'/../vendor/autoload.php'#__DIR__.'/../../laravel/mercari_system/vendor/autoload.php'#" deploy/public/index.php
 
-          sed -i "s#__DIR__.'/../bootstrap/app.php'#__DIR__.'/../../laravel/bootstrap/app.php'#" deploy/public/index.php
+          sed -i "s#__DIR__.'/../bootstrap/app.php'#__DIR__.'/../../laravel/mercari_system/bootstrap/app.php'#" deploy/public/index.php
 
-      - name: Dry run - Laravel application
+          grep -q "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
+          grep -q "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
+
+      - name: Deploy Laravel application
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.XREA_FTP_HOST }}
@@ -66,14 +67,17 @@ jobs:
           port: 21
           protocol: ftps
           local-dir: deploy/laravel/
-          server-dir: laravel/
-          dry-run: true
+          server-dir: laravel/mercari_system/
+          dry-run: false
           exclude: |
             **/.git*
             **/.git*/**
             **/node_modules/**
+            **/.env
+            **/.env.*
+            **/storage/**
 
-      - name: Dry run - Public files
+      - name: Deploy public files
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.XREA_FTP_HOST }}
@@ -83,8 +87,10 @@ jobs:
           protocol: ftps
           local-dir: deploy/public/
           server-dir: public_html/mercari_system/
-          dry-run: true
+          dry-run: false
           exclude: |
             **/.git*
             **/.git*/**
             **/node_modules/**
+            **/.env*
+            **/storage/**
