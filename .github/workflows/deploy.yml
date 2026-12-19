@@ -40,6 +40,22 @@ jobs:
       - name: Build frontend
         run: npm run production
 
+      # FTPS証明書の診断
+      - name: Check XREA FTPS certificate
+        run: |
+          echo | openssl s_client \
+            -starttls ftp \
+            -connect s203.xrea.com:21 \
+            -showcerts 2>&1 \
+            | grep -E 'subject=|issuer=|Verify return code'
+
+      # 診断中はデプロイを停止
+      - name: Stop before deployment
+        run: |
+          echo "FTPS certificate diagnosis completed."
+          echo "Deployment is temporarily disabled."
+          exit 0
+
       - name: Prepare deployment directories
         run: |
           mkdir -p deploy/laravel deploy/public
