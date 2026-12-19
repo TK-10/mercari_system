@@ -9,9 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <title>
         @hasSection('title')
-            TAKE商品管理システム | @yield('title')
+            在庫管理システム | @yield('title')
         @else
-            TAKE商品管理システム
+            在庫管理システム
         @endif
     </title>
 
@@ -33,10 +33,8 @@
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
     <link rel="shortcut icon" href="{{ asset('assets/images/favicon.ico') }}" />
 
-    {{-- Vue --}}
-    <script src="https://cdn.jsdelivr.net/npm/vue/dist/vue.js"></script>
-    <script src="https://unpkg.com/vue-cookies@1.7.4/vue-cookies.js"></script>
-    <script src="https://unpkg.com/vue-ls"></script>
+    {{-- Vue 3 CDN --}}
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
 <body>
     <div class="container-scroller">

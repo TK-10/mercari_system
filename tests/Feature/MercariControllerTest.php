@@ -436,20 +436,24 @@ class MercariControllerTest extends TestCase
     }
 
     /**
-     * 在庫0の条件で正しく検索できることを確認
+     * 在庫追加画面（stockAdd）でVueの初期データ（window.initialStockData）が正しく出力され、
+     * リアルタイム計算用スクリプトが正しく読み込まれていることを確認
      */
-    public function testSearchFiltersZeroStockCorrectly()
+    public function testStockAddPageRendersVueDataCorrectly()
     {
-        Item::create([
-            'item_id'    => 654321,
-            'item_name'  => '在庫ゼロ商品【654321】',
-            'item_price' => 800,
-            'stock'      => 0,
+        $item = Item::create([
+            'item_id'    => 999999,
+            'item_name'  => 'Vueテスト商品【999999】',
+            'item_price' => 1000,
+            'stock'      => 15,
             'del_flg'    => 0,
         ]);
 
-        $response = $this->actingAs($this->user)->get('/item?item_stock=0');
+        $response = $this->actingAs($this->user)->get('/stockAdd/' . $item->item_id);
         $response->assertStatus(200);
-        $response->assertSee('在庫ゼロ商品【654321】');
+        // Vueの初期在庫データ（15）がwindow.initialStockDataとして埋め込まれているか検証
+        $response->assertSee('window.initialStockData = 15;');
+        // リアルタイム計算用のVueインスタンスマウント要素（#contents）が存在するか検証
+        $response->assertSee('id="contents"', false);
     }
 }
