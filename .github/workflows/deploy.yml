@@ -7,15 +7,21 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.5"
+          php-version: "8.4"
           extensions: mbstring, bcmath, pdo, pdo_mysql, xml, curl, zip
           tools: composer
 
@@ -58,39 +64,31 @@ jobs:
           grep -q "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
           grep -q "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
 
+      # Laravel本体：非公開領域
       - name: Deploy Laravel application
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        uses: PilarJ/lftp-ftps-deploy@v1
         with:
           server: ${{ secrets.XREA_FTP_HOST }}
           username: ${{ secrets.XREA_FTP_USER }}
           password: ${{ secrets.XREA_FTP_PASSWORD }}
-          port: 21
-          protocol: ftps
           local-dir: deploy/laravel/
           server-dir: laravel/mercari_system/
-          dry-run: false
+          parallel: 2
+          max-retries: 3
           exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            **/.env
-            **/.env.*
-            **/storage/**
+            ^\.env($|\.)
+            ^storage/
 
+      # public：公開領域
       - name: Deploy public files
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        uses: PilarJ/lftp-ftps-deploy@v1
         with:
           server: ${{ secrets.XREA_FTP_HOST }}
           username: ${{ secrets.XREA_FTP_USER }}
           password: ${{ secrets.XREA_FTP_PASSWORD }}
-          port: 21
-          protocol: ftps
           local-dir: deploy/public/
           server-dir: public_html/mercari_system/
-          dry-run: false
+          parallel: 2
+          max-retries: 3
           exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            **/.env*
-            **/storage/**
+            ^storage/
