@@ -1,0 +1,90 @@
+name: Deploy to XREA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - upgrade/laravel-13
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, bcmath, pdo, pdo_mysql, xml, curl, zip
+          tools: composer
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run production
+
+      - name: Prepare deployment directories
+        run: |
+          mkdir -p deploy/laravel deploy/public
+
+          rsync -a ./ deploy/laravel/ \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='storage/' \
+            --exclude='public/' \
+            --exclude='node_modules/' \
+            --exclude='tests/' \
+            --exclude='deploy/'
+
+          rsync -a public/ deploy/public/
+
+          sed -i "s#__DIR__.'/../vendor/autoload.php'#__DIR__.'/../../laravel/vendor/autoload.php'#" deploy/public/index.php
+
+          sed -i "s#__DIR__.'/../bootstrap/app.php'#__DIR__.'/../../laravel/bootstrap/app.php'#" deploy/public/index.php
+
+      - name: Dry run - Laravel application
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.XREA_FTP_HOST }}
+          username: ${{ secrets.XREA_FTP_USER }}
+          password: ${{ secrets.XREA_FTP_PASSWORD }}
+          port: 21
+          protocol: ftps
+          local-dir: deploy/laravel/
+          server-dir: laravel/
+          dry-run: true
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+
+      - name: Dry run - Public files
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.XREA_FTP_HOST }}
+          username: ${{ secrets.XREA_FTP_USER }}
+          password: ${{ secrets.XREA_FTP_PASSWORD }}
+          port: 21
+          protocol: ftps
+          local-dir: deploy/public/
+          server-dir: public_html/mercari_system/
+          dry-run: true
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
