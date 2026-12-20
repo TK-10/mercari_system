@@ -8,7 +8,7 @@
 <div class="main-panel">
     <div class="content-wrapper bg-light">
         <div class="page-header mb-4">
-            <h3 class="page-title text-dark font-weight-bold">ホームテストテスト2２２２</h3>
+            <h3 class="page-title text-dark font-weight-bold">ホーム</h3>
         </div>
 
         <div class="container-fluid px-0">
