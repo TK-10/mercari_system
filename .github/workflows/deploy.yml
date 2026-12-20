@@ -19,41 +19,43 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # ソースコード取得
       - name: Checkout
         uses: actions/checkout@v4
 
+      # PHP環境構築
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          # XREA 側の PHP バージョンと合わせること
           php-version: "8.4"
           tools: composer
           coverage: none
 
+      # 本番用Composerパッケージをインストール
       - name: Install Composer dependencies
         run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 
+      # Node.js環境構築
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
 
-      - name: Install npm dependencies
-        run: npm ci
-
-      - name: Build frontend (Laravel Mix)
-        run: npm run production
-
-      - name: Prepare deployment directories
+      # フロントエンドの依存関係とビルド
+      - name: Build frontend
         run: |
-          set -euo pipefail
-          rm -rf deploy
+          npm ci
+          npm run production
+
+      # 公開領域・非公開領域の配置準備
+      - name: Prepare deployment files
+        run: |
+          set -e
+
           mkdir -p deploy/laravel deploy/public
 
-          # アプリ本体（非公開領域用）
-          # 先頭の / は「プロジェクト直下だけ」を除外する意味。
-          # 付けないと vendor 内の public/ storage/ tests/ なども消えてしまう。
+          # Laravel本体（非公開領域）
           rsync -a ./ deploy/laravel/ \
             --exclude='/deploy/' \
             --exclude='/public/' \
@@ -87,17 +89,16 @@ jobs:
             --exclude='/bootstrap/cache/routes-*.php' \
             --exclude='/bootstrap/cache/events.php'
 
-          # packages.php は composer install（--no-dev）で作られるので、元の運用どおりアップロードする。
-          # bootstrap/cache は空でも存在させる（Laravel が書き込むため）
+          # Laravelのキャッシュディレクトリを確保
           mkdir -p deploy/laravel/bootstrap/cache
 
-          # 公開領域用（hot は Mix の開発用ファイル。あると本番で壊れるので除外）
+          # 公開ファイル
           rsync -a \
             --exclude='/storage' \
             --exclude='/hot' \
             public/ deploy/public/
 
-          # index.php を本番配置に合わせて書き換え
+          # 本番環境のディレクトリ構成に合わせてindex.phpを変更
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -106,6 +107,7 @@ jobs:
           s = p.read_text(encoding="utf-8")
 
           base = "../../laravel/mercari_system"
+
           for old, new in [
               ("../vendor/autoload.php", f"{base}/vendor/autoload.php"),
               ("../bootstrap/app.php", f"{base}/bootstrap/app.php"),
@@ -113,106 +115,75 @@ jobs:
           ]:
               s = s.replace(old, new)
 
-          # public_path() を公開領域（このファイルのある場所）に向ける。
-          # これがないと mix() が mix-manifest.json を見つけられず 500 になる。
-          snippet = (
-              "\n// 本番: 公開フォルダは public_html 側（mix() などが public_path() を使うため）\n"
-              "if (method_exists($app, 'usePublicPath')) {\n"
-              "    $app->usePublicPath(__DIR__);\n"
-              "} else {\n"
-              "    $app->instance('path.public', __DIR__);\n"
-              "}\n"
-          )
+          # Laravelの公開パスをpublic_html側に設定
+          snippet = """
+          // XREA本番環境: 公開領域をpublic_html側に設定
+          if (method_exists($app, 'usePublicPath')) {
+              $app->usePublicPath(__DIR__);
+          } else {
+              $app->instance('path.public', __DIR__);
+          }
+          """
+
           pattern = re.compile(r"(\$app\s*=\s*require_once\s+[^;]+;)")
+
           if pattern.search(s):
-              s = pattern.sub(lambda m: m.group(1) + "\n" + snippet, s, count=1)
+              s = pattern.sub(lambda m: m.group(1) + snippet, s, count=1)
           else:
-              print("::warning::index.php の形式が想定と違うため public_path の設定を追加できませんでした。AppServiceProvider で usePublicPath() を設定してください。")
+              raise SystemExit("index.phpの形式が想定と異なります")
 
           p.write_text(s, encoding="utf-8")
           PY
 
-          grep -qF "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
-          grep -qF "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
-
-          # Mix のビルド結果があることを確認
+          # 必要ファイルの存在確認
+          test -f deploy/public/index.php
           test -f deploy/public/mix-manifest.json
+          test -f deploy/laravel/vendor/autoload.php
 
+      # XREAへのデプロイ方式について
+      # SSH接続は接続元IP制限や接続の安定性に課題があったため、
+      # GitHub Actionsから利用しやすいFTPSによるデプロイを採用。
+      # FTPSはTLSによる暗号化通信を使用し、認証情報はGitHub Secretsで管理する。
+      # Laravel本体は非公開領域、公開ファイルはpublic_htmlへ分けて転送する。
+
+      # FTPSツール
       - name: Install lftp
         run: |
-          set -euo pipefail
-          for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y lftp && break
-            sleep 5
-          done
+          sudo apt-get update
+          sudo apt-get install -y lftp
 
-      - name: Clear stale bootstrap cache on server
+      # XREAへデプロイ
+      - name: Deploy to XREA via FTPS
         env:
           XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
           XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
           XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
         run: |
-          # 古い config.php / routes-*.php が残っていると .env より優先されてしまうため削除する。
-          # packages.php / services.php には触らない。
-          # ファイルが無い場合のエラーは無視する。
+          set -euo pipefail
+
           lftp -p 21 \
             -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
-            "$XREA_FTP_HOST" <<'EOF' || true
+            "$XREA_FTP_HOST" <<'EOF'
+
           set ftp:ssl-force true
           set ftp:ssl-protect-data true
           set ftp:passive-mode true
+          set ftp:list-options -a
           set ssl:verify-certificate true
           set net:timeout 30
           set net:max-retries 2
+          set cmd:fail-exit yes
 
+          # 非公開領域
+          mkdir -p /laravel/mercari_system
+
+          # 古いLaravelキャッシュを削除
           rm -f /laravel/mercari_system/bootstrap/cache/config.php
           rm -f /laravel/mercari_system/bootstrap/cache/routes-v7.php
           rm -f /laravel/mercari_system/bootstrap/cache/events.php
-          bye
-          EOF
 
-      - name: Deploy Laravel application (Private)
-        env:
-          XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
-          XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
-          XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
-        run: |
-          set -euo pipefail
-
-          lftp -p 21 \
-            -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
-            "$XREA_FTP_HOST" <<'EOF'
-          set ftp:ssl-force true
-          set ftp:ssl-protect-data true
-          set ftp:passive-mode true
-          set ftp:list-options -a
-          set ssl:verify-certificate true
-          set net:timeout 30
-          set net:max-retries 2
-          set cmd:fail-exit yes
-
-          mkdir -p /laravel/mercari_system
-          mkdir -p /laravel/mercari_system/bootstrap/cache
-          mkdir -p /laravel/mercari_system/storage/app/public
-          mkdir -p /laravel/mercari_system/storage/framework/views
-          mkdir -p /laravel/mercari_system/storage/framework/cache
-          mkdir -p /laravel/mercari_system/storage/framework/sessions
-          mkdir -p /laravel/mercari_system/storage/logs
-
-          # 削除される予定のファイルをログで確認するだけ（実際には消さない）
-          mirror -R \
-            --dry-run \
-            --delete \
-            --verbose \
-            --parallel=2 \
-            --exclude-glob='.env' \
-            --exclude-glob='.env.*' \
-            --exclude-glob='storage' \
-            --exclude-glob='storage/**' \
-            deploy/laravel/ \
-            /laravel/mercari_system/
-
-          # 本番反映（--delete なし。運用が固まったら付けるか検討）
+          # Laravel本体を転送
+          # .envとstorageはサーバー側のファイルを維持
           mirror -R \
             --verbose \
             --parallel=2 \
@@ -223,32 +194,10 @@ jobs:
             deploy/laravel/ \
             /laravel/mercari_system/
 
-          bye
-          EOF
-
-      - name: Deploy Public files
-        env:
-          XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
-          XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
-          XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
-        run: |
-          set -euo pipefail
-
-          lftp -p 21 \
-            -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
-            "$XREA_FTP_HOST" <<'EOF'
-          set ftp:ssl-force true
-          set ftp:ssl-protect-data true
-          set ftp:passive-mode true
-          set ftp:list-options -a
-          set ssl:verify-certificate true
-          set net:timeout 30
-          set net:max-retries 2
-          set cmd:fail-exit yes
-
+          # 公開領域
           mkdir -p /public_html/mercari_system
 
-          # public 側は手動配置ファイルを消さないよう --delete なしで反映
+          # 公開ファイルを転送
           mirror -R \
             --verbose \
             --parallel=2 \
