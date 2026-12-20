@@ -1,0 +1,184 @@
+name: Deploy to XREA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # PHP 8.4 setup
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer
+          coverage: none
+
+      # Composer dependencies
+      - name: Install Composer dependencies
+        run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
+      # Node.js setup
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run production
+
+      # Prepare deployment directories
+      - name: Prepare deployment directories
+        run: |
+          mkdir -p deploy/laravel deploy/public
+
+          rsync -a ./ deploy/laravel/ \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='.editorconfig' \
+            --exclude='.gitattributes' \
+            --exclude='.gitignore' \
+            --exclude='Dockerfile' \
+            --exclude='docker-compose.yml' \
+            --exclude='GEMINI.md' \
+            --exclude='CLAUDE.md' \
+            --exclude='phpunit.xml' \
+            --exclude='readme.md' \
+            --exclude='README.md' \
+            --exclude='composer.json' \
+            --exclude='composer.lock' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='webpack.mix.js' \
+            --exclude='vite.config.*' \
+            --exclude='nginx/' \
+            --exclude='storage/' \
+            --exclude='public/' \
+            --exclude='node_modules/' \
+            --exclude='tests/' \
+            --exclude='deploy/'
+
+          rsync -a --exclude='storage/' public/ deploy/public/
+
+          sed -i "s#__DIR__.'/../vendor/autoload.php'#__DIR__.'/../../laravel/mercari_system/vendor/autoload.php'#" deploy/public/index.php
+
+          sed -i "s#__DIR__.'/../bootstrap/app.php'#__DIR__.'/../../laravel/mercari_system/bootstrap/app.php'#" deploy/public/index.php
+
+          grep -q "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
+          grep -q "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
+
+      # Configure SSH
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.XREA_SSH_PRIVATE_KEY }}
+
+      - name: Configure SSH
+        env:
+          XREA_SSH_KNOWN_HOSTS: ${{ secrets.XREA_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$XREA_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      # Automatically allow GitHub Actions IP in XREA
+      - name: Allow GitHub Actions IP via XREA API
+        env:
+          XREA_API_SECRET_KEY: ${{ secrets.XREA_API_SECRET_KEY }}
+          XREA_ACCOUNT: ${{ secrets.XREA_ACCOUNT }}
+          XREA_SERVER_NAME: ${{ secrets.XREA_SERVER_NAME }}
+        run: |
+          set -e
+
+          CURRENT_IP=$(curl -4 -fsS https://api.ipify.org)
+
+          echo "GitHub Actions IP: $CURRENT_IP"
+
+          HTTP_RESPONSE=$(curl -4 -sS -w '\nHTTP_STATUS:%{http_code}' -X POST \
+            "https://api.xrea.com/v1/tool/ssh_ip_allow" \
+            --data-urlencode "api_secret_key=$XREA_API_SECRET_KEY" \
+            --data-urlencode "account=$XREA_ACCOUNT" \
+            --data-urlencode "server_name=$XREA_SERVER_NAME" \
+            --data-urlencode "param[addr]=$CURRENT_IP")
+
+          HTTP_STATUS=$(echo "$HTTP_RESPONSE" | tail -n 1 | sed 's/HTTP_STATUS://')
+          RESPONSE=$(echo "$HTTP_RESPONSE" | sed '$d')
+
+          echo "HTTP status: $HTTP_STATUS"
+          echo "XREA API response:"
+          echo "$RESPONSE"
+
+          if ! echo "$RESPONSE" | jq empty 2>/dev/null; then
+            echo "API response is not valid JSON."
+            exit 1
+          fi
+
+          STATUS_CODE=$(echo "$RESPONSE" | jq -r '.status_code // empty')
+
+          if [ "$STATUS_CODE" != "200" ]; then
+            echo "XREA SSH IP authorization failed."
+            exit 1
+          fi
+
+          echo "XREA SSH IP authorization successful."
+
+      # Wait 5 minutes for SSH permission to propagate
+      - name: Wait for SSH permission
+        run: |
+          echo "Waiting 5 minutes for XREA SSH permission..."
+          sleep 300
+          echo "Wait completed."
+
+      # Create remote directories
+      - name: Create remote directories
+        env:
+          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
+          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
+        run: |
+          ssh \
+            -p 22 \
+            -o ConnectTimeout=30 \
+            -o ConnectionAttempts=1 \
+            "${XREA_SSH_USER}@${XREA_SSH_HOST}" \
+            "mkdir -p /virtual/tk10/laravel/mercari_system /virtual/tk10/public_html/mercari_system"
+
+      # Deploy Laravel application including vendor
+      - name: Deploy Laravel application (Private)
+        env:
+          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
+          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
+        run: |
+          rsync -az --delete \
+            --exclude='/.env' \
+            --exclude='/.env.*' \
+            --exclude='/storage/' \
+            -e "ssh -p 22" \
+            deploy/laravel/ \
+            "${XREA_SSH_USER}@${XREA_SSH_HOST}:/virtual/tk10/laravel/mercari_system/"
+
+      # Deploy public files
+      - name: Deploy Public files
+        env:
+          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
+          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
+        run: |
+          rsync -az --delete \
+            --exclude='/storage/' \
+            -e "ssh -p 22" \
+            deploy/public/ \
+            "${XREA_SSH_USER}@${XREA_SSH_HOST}:/virtual/tk10/public_html/mercari_system/"
