@@ -6,142 +6,241 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-xrea-mercari-system
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      # Checkout
       - name: Checkout
         uses: actions/checkout@v4
 
-      # PHP 8.4 setup
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
+          # XREA 側の PHP バージョンと合わせること
           php-version: "8.4"
           tools: composer
           coverage: none
 
-      # Composer dependencies
       - name: Install Composer dependencies
         run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 
-      # Node.js setup
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
 
-      # Install npm dependencies
       - name: Install npm dependencies
         run: npm ci
 
-      # Build frontend
-      - name: Build frontend
+      - name: Build frontend (Laravel Mix)
         run: npm run production
 
-      # Prepare deployment directories
       - name: Prepare deployment directories
         run: |
+          set -euo pipefail
+          rm -rf deploy
           mkdir -p deploy/laravel deploy/public
 
+          # アプリ本体（非公開領域用）
+          # 先頭の / は「プロジェクト直下だけ」を除外する意味。
+          # 付けないと vendor 内の public/ storage/ tests/ なども消えてしまう。
           rsync -a ./ deploy/laravel/ \
+            --exclude='/deploy/' \
+            --exclude='/public/' \
+            --exclude='/storage/' \
+            --exclude='/node_modules/' \
+            --exclude='/tests/' \
+            --exclude='/nginx/' \
             --exclude='.git/' \
             --exclude='.github/' \
+            --exclude='.claude/' \
+            --exclude='.gemini/' \
+            --exclude='.agents/' \
             --exclude='.env' \
             --exclude='.env.*' \
             --exclude='.editorconfig' \
             --exclude='.gitattributes' \
             --exclude='.gitignore' \
-            --exclude='Dockerfile' \
-            --exclude='docker-compose.yml' \
-            --exclude='GEMINI.md' \
-            --exclude='CLAUDE.md' \
-            --exclude='phpunit.xml' \
-            --exclude='readme.md' \
-            --exclude='README.md' \
-            --exclude='composer.json' \
-            --exclude='composer.lock' \
-            --exclude='package.json' \
-            --exclude='package-lock.json' \
-            --exclude='webpack.mix.js' \
-            --exclude='vite.config.*' \
-            --exclude='nginx/' \
-            --exclude='storage/' \
-            --exclude='public/' \
-            --exclude='node_modules/' \
-            --exclude='tests/' \
-            --exclude='deploy/'
+            --exclude='/Dockerfile' \
+            --exclude='/docker-compose.yml' \
+            --exclude='/GEMINI.md' \
+            --exclude='/CLAUDE.md' \
+            --exclude='/AGENTS.md' \
+            --exclude='/phpunit.xml' \
+            --exclude='/readme.md' \
+            --exclude='/README.md' \
+            --exclude='/package.json' \
+            --exclude='/package-lock.json' \
+            --exclude='/webpack.mix.js' \
+            --exclude='/vite.config.*' \
+            --exclude='/bootstrap/cache/config.php' \
+            --exclude='/bootstrap/cache/routes-*.php' \
+            --exclude='/bootstrap/cache/events.php'
 
-          rsync -a --exclude='storage/' public/ deploy/public/
+          # packages.php は composer install（--no-dev）で作られるので、元の運用どおりアップロードする。
+          # bootstrap/cache は空でも存在させる（Laravel が書き込むため）
+          mkdir -p deploy/laravel/bootstrap/cache
 
-          sed -i "s#__DIR__.'/../vendor/autoload.php'#__DIR__.'/../../laravel/mercari_system/vendor/autoload.php'#" deploy/public/index.php
+          # 公開領域用（hot は Mix の開発用ファイル。あると本番で壊れるので除外）
+          rsync -a \
+            --exclude='/storage' \
+            --exclude='/hot' \
+            public/ deploy/public/
 
-          sed -i "s#__DIR__.'/../bootstrap/app.php'#__DIR__.'/../../laravel/mercari_system/bootstrap/app.php'#" deploy/public/index.php
+          # index.php を本番配置に合わせて書き換え
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
 
-          grep -q "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
-          grep -q "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
+          p = Path("deploy/public/index.php")
+          s = p.read_text(encoding="utf-8")
 
-      # Install lftp
+          base = "../../laravel/mercari_system"
+          for old, new in [
+              ("../vendor/autoload.php", f"{base}/vendor/autoload.php"),
+              ("../bootstrap/app.php", f"{base}/bootstrap/app.php"),
+              ("../storage/framework/maintenance.php", f"{base}/storage/framework/maintenance.php"),
+          ]:
+              s = s.replace(old, new)
+
+          # public_path() を公開領域（このファイルのある場所）に向ける。
+          # これがないと mix() が mix-manifest.json を見つけられず 500 になる。
+          snippet = (
+              "\n// 本番: 公開フォルダは public_html 側（mix() などが public_path() を使うため）\n"
+              "if (method_exists($app, 'usePublicPath')) {\n"
+              "    $app->usePublicPath(__DIR__);\n"
+              "} else {\n"
+              "    $app->instance('path.public', __DIR__);\n"
+              "}\n"
+          )
+          pattern = re.compile(r"(\$app\s*=\s*require_once\s+[^;]+;)")
+          if pattern.search(s):
+              s = pattern.sub(lambda m: m.group(1) + "\n" + snippet, s, count=1)
+          else:
+              print("::warning::index.php の形式が想定と違うため public_path の設定を追加できませんでした。AppServiceProvider で usePublicPath() を設定してください。")
+
+          p.write_text(s, encoding="utf-8")
+          PY
+
+          grep -qF "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
+          grep -qF "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
+
+          # Mix のビルド結果があることを確認
+          test -f deploy/public/mix-manifest.json
+
       - name: Install lftp
         run: |
-          sudo apt-get update
-          sudo apt-get install -y lftp
+          set -euo pipefail
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y lftp && break
+            sleep 5
+          done
 
-      # Deploy Laravel application (Private)
-      - name: Deploy Laravel application (Private)
+      - name: Clear stale bootstrap cache on server
         env:
           XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
           XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
           XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
         run: |
-          set -e
-
+          # 古い config.php / routes-*.php が残っていると .env より優先されてしまうため削除する。
+          # packages.php / services.php には触らない。
+          # ファイルが無い場合のエラーは無視する。
           lftp -p 21 \
             -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
-            "$XREA_FTP_HOST" <<EOF
-
+            "$XREA_FTP_HOST" <<'EOF' || true
           set ftp:ssl-force true
           set ftp:ssl-protect-data true
           set ftp:passive-mode true
           set ssl:verify-certificate true
           set net:timeout 30
           set net:max-retries 2
+
+          rm -f /laravel/mercari_system/bootstrap/cache/config.php
+          rm -f /laravel/mercari_system/bootstrap/cache/routes-v7.php
+          rm -f /laravel/mercari_system/bootstrap/cache/events.php
+          bye
+          EOF
+
+      - name: Deploy Laravel application (Private)
+        env:
+          XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
+          XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
+          XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          lftp -p 21 \
+            -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
+            "$XREA_FTP_HOST" <<'EOF'
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ftp:passive-mode true
+          set ftp:list-options -a
+          set ssl:verify-certificate true
+          set net:timeout 30
+          set net:max-retries 2
           set cmd:fail-exit yes
 
           mkdir -p /laravel/mercari_system
+          mkdir -p /laravel/mercari_system/bootstrap/cache
+          mkdir -p /laravel/mercari_system/storage/app/public
+          mkdir -p /laravel/mercari_system/storage/framework/views
+          mkdir -p /laravel/mercari_system/storage/framework/cache
+          mkdir -p /laravel/mercari_system/storage/framework/sessions
+          mkdir -p /laravel/mercari_system/storage/logs
 
+          # 削除される予定のファイルをログで確認するだけ（実際には消さない）
           mirror -R \
+            --dry-run \
             --delete \
             --verbose \
             --parallel=2 \
             --exclude-glob='.env' \
             --exclude-glob='.env.*' \
             --exclude-glob='storage' \
+            --exclude-glob='storage/**' \
+            deploy/laravel/ \
+            /laravel/mercari_system/
+
+          # 本番反映（--delete なし。運用が固まったら付けるか検討）
+          mirror -R \
+            --verbose \
+            --parallel=2 \
+            --exclude-glob='.env' \
+            --exclude-glob='.env.*' \
+            --exclude-glob='storage' \
+            --exclude-glob='storage/**' \
             deploy/laravel/ \
             /laravel/mercari_system/
 
           bye
           EOF
 
-      # Deploy public files
       - name: Deploy Public files
         env:
           XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
           XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
           XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
         run: |
-          set -e
+          set -euo pipefail
 
           lftp -p 21 \
             -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
-            "$XREA_FTP_HOST" <<EOF
-
+            "$XREA_FTP_HOST" <<'EOF'
           set ftp:ssl-force true
           set ftp:ssl-protect-data true
           set ftp:passive-mode true
+          set ftp:list-options -a
           set ssl:verify-certificate true
           set net:timeout 30
           set net:max-retries 2
@@ -149,8 +248,8 @@ jobs:
 
           mkdir -p /public_html/mercari_system
 
+          # public 側は手動配置ファイルを消さないよう --delete なしで反映
           mirror -R \
-            --delete \
             --verbose \
             --parallel=2 \
             --exclude-glob='storage' \
