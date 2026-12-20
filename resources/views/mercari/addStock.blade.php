@@ -34,7 +34,7 @@
                 <div class="card border-0 shadow-sm rounded-lg bg-white">
                     <div class="card-body p-4 p-md-5">
                         @if(isset($itemData))
-                            <form class="forms-sample" action="{{ url('/stockAdd/' . ($itemData->item_id ?? $itemData->id)) }}" method="POST">
+                            <form class="forms-sample" action="{{ url('/stockAdd/' . ($itemData->item_id ?? $itemData->id)) }}" method="POST" autocomplete="off">
                                 @csrf
 
                                 <div class="row mb-4 pb-3 border-bottom">

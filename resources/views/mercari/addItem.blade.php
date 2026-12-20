@@ -43,7 +43,7 @@
                             </div>
                         @endif
 
-                        <form class="forms-sample" action="{{ url('/addComplet') }}" method="POST">
+                        <form class="forms-sample" action="{{ url('/addComplet') }}" method="POST" autocomplete="off">
                             @csrf
 
                             <div class="form-group mb-3">

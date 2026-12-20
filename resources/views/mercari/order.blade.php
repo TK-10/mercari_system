@@ -23,7 +23,7 @@
         {{-- 検索フィルターカード --}}
         <div class="card border-0 shadow-sm rounded-lg mb-4 bg-white">
             <div class="card-body p-4">
-                <form action="{{ url('/mercariOrder') }}" method="GET">
+                <form action="{{ url('/mercariOrder') }}" method="GET" autocomplete="off">
                     <div class="row align-items-end">
                         <div class="col-xl-3 col-lg-3 col-md-6 mb-3 mb-lg-0">
                             <label class="small font-weight-bold text-muted mb-1">商品ID</label>
