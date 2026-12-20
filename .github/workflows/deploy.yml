@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Checkout
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -33,9 +34,11 @@ jobs:
           node-version: "22"
           cache: npm
 
+      # Install npm dependencies
       - name: Install npm dependencies
         run: npm ci
 
+      # Build frontend
       - name: Build frontend
         run: npm run production
 
@@ -81,104 +84,78 @@ jobs:
           grep -q "../../laravel/mercari_system/vendor/autoload.php" deploy/public/index.php
           grep -q "../../laravel/mercari_system/bootstrap/app.php" deploy/public/index.php
 
-      # Configure SSH
-      - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.XREA_SSH_PRIVATE_KEY }}
-
-      - name: Configure SSH
-        env:
-          XREA_SSH_KNOWN_HOSTS: ${{ secrets.XREA_SSH_KNOWN_HOSTS }}
+      # Install lftp
+      - name: Install lftp
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$XREA_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
+          sudo apt-get update
+          sudo apt-get install -y lftp
 
-      # Automatically allow GitHub Actions IP in XREA
-      - name: Allow GitHub Actions IP via XREA API
+      # Deploy Laravel application (Private)
+      - name: Deploy Laravel application (Private)
         env:
-          XREA_API_SECRET_KEY: ${{ secrets.XREA_API_SECRET_KEY }}
-          XREA_ACCOUNT: ${{ secrets.XREA_ACCOUNT }}
-          XREA_SERVER_NAME: ${{ secrets.XREA_SERVER_NAME }}
+          XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
+          XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
+          XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
         run: |
           set -e
 
-          CURRENT_IP=$(curl -4 -fsS https://api.ipify.org)
+          lftp -p 21 \
+            -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
+            "$XREA_FTP_HOST" <<EOF
 
-          echo "GitHub Actions IP: $CURRENT_IP"
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ftp:passive-mode true
+          set ssl:verify-certificate true
+          set net:timeout 30
+          set net:max-retries 2
+          set cmd:fail-exit yes
 
-          HTTP_RESPONSE=$(curl -4 -sS -w '\nHTTP_STATUS:%{http_code}' -X POST \
-            "https://api.xrea.com/v1/tool/ssh_ip_allow" \
-            --data-urlencode "api_secret_key=$XREA_API_SECRET_KEY" \
-            --data-urlencode "account=$XREA_ACCOUNT" \
-            --data-urlencode "server_name=$XREA_SERVER_NAME" \
-            --data-urlencode "param[addr]=$CURRENT_IP")
+          mkdir -p /laravel/mercari_system
 
-          HTTP_STATUS=$(echo "$HTTP_RESPONSE" | tail -n 1 | sed 's/HTTP_STATUS://')
-          RESPONSE=$(echo "$HTTP_RESPONSE" | sed '$d')
-
-          echo "HTTP status: $HTTP_STATUS"
-          echo "XREA API response:"
-          echo "$RESPONSE"
-
-          if ! echo "$RESPONSE" | jq empty 2>/dev/null; then
-            echo "API response is not valid JSON."
-            exit 1
-          fi
-
-          STATUS_CODE=$(echo "$RESPONSE" | jq -r '.status_code // empty')
-
-          if [ "$STATUS_CODE" != "200" ]; then
-            echo "XREA SSH IP authorization failed."
-            exit 1
-          fi
-
-          echo "XREA SSH IP authorization successful."
-
-      # Wait 5 minutes for SSH permission to propagate
-      - name: Wait for SSH permission
-        run: |
-          echo "Waiting 5 minutes for XREA SSH permission..."
-          sleep 300
-          echo "Wait completed."
-
-      # Create remote directories
-      - name: Create remote directories
-        env:
-          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
-          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
-        run: |
-          ssh \
-            -p 22 \
-            -o ConnectTimeout=30 \
-            -o ConnectionAttempts=1 \
-            "${XREA_SSH_USER}@${XREA_SSH_HOST}" \
-            "mkdir -p /virtual/tk10/laravel/mercari_system /virtual/tk10/public_html/mercari_system"
-
-      # Deploy Laravel application including vendor
-      - name: Deploy Laravel application (Private)
-        env:
-          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
-          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
-        run: |
-          rsync -az --delete \
-            --exclude='/.env' \
-            --exclude='/.env.*' \
-            --exclude='/storage/' \
-            -e "ssh -p 22" \
+          mirror -R \
+            --delete \
+            --verbose \
+            --parallel=2 \
+            --exclude-glob='.env' \
+            --exclude-glob='.env.*' \
+            --exclude-glob='storage' \
             deploy/laravel/ \
-            "${XREA_SSH_USER}@${XREA_SSH_HOST}:/virtual/tk10/laravel/mercari_system/"
+            /laravel/mercari_system/
+
+          bye
+          EOF
 
       # Deploy public files
       - name: Deploy Public files
         env:
-          XREA_SSH_HOST: ${{ secrets.XREA_SSH_HOST }}
-          XREA_SSH_USER: ${{ secrets.XREA_SSH_USER }}
+          XREA_FTP_HOST: ${{ secrets.XREA_FTP_HOST }}
+          XREA_FTP_USER: ${{ secrets.XREA_FTP_USER }}
+          XREA_FTP_PASSWORD: ${{ secrets.XREA_FTP_PASSWORD }}
         run: |
-          rsync -az --delete \
-            --exclude='/storage/' \
-            -e "ssh -p 22" \
+          set -e
+
+          lftp -p 21 \
+            -u "$XREA_FTP_USER","$XREA_FTP_PASSWORD" \
+            "$XREA_FTP_HOST" <<EOF
+
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ftp:passive-mode true
+          set ssl:verify-certificate true
+          set net:timeout 30
+          set net:max-retries 2
+          set cmd:fail-exit yes
+
+          mkdir -p /public_html/mercari_system
+
+          mirror -R \
+            --delete \
+            --verbose \
+            --parallel=2 \
+            --exclude-glob='storage' \
             deploy/public/ \
-            "${XREA_SSH_USER}@${XREA_SSH_HOST}:/virtual/tk10/public_html/mercari_system/"
+            /public_html/mercari_system/
+
+          bye
+          EOF
