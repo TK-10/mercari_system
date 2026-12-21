@@ -147,9 +147,10 @@ return [
 
     'attributes' => [
         'item_name' => '商品名',
-        'item_name' => '商品名',
         'item_price' => '商品価格',
         'stock' => '在庫数',
         'item_stock' => '在庫数',
+        'email' => 'メールアドレス',
+        'password' => 'パスワード',
     ],
 ];

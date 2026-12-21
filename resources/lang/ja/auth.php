@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'failed' => 'These credentials do not match our records.',
-    'throttle' => 'Too many login attempts. Please try again in :seconds seconds.',
+    'failed' => 'メールアドレスまたはパスワードが正しくありません。',
+    'throttle' => 'ログイン試行回数が多すぎます。:seconds 秒後にお試しください。',
 
 ];
